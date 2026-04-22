@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Space Shooter</title>
+  <style>
+    canvas {
+      background: black;
+      display: block;
+      margin: auto;
+    }
+  </style>
+</head>
+
+<body>
+
+  <canvas id="game" width="400" height="500"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    let player = { x: 180, y: 450, w: 40, h: 20 };
+    let bullets = [];
+    let enemies = [];
+    let score = 0;
+    let lives = 3;
+    let particles = [];
+    let gameOver = false;
+
+    // kontrol
+    let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playShootSound() {
+      let oscillator = audioCtx.createOscillator();
+      let gainNode = audioCtx.createGain();
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      oscillator.frequency.value = 800;
+      oscillator.type = 'square';
+      gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+      oscillator.start(audioCtx.currentTime);
+      oscillator.stop(audioCtx.currentTime + 0.1);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (gameOver && e.key.toLowerCase() === 'r') {
+        lives = 3;
+        score = 0;
+        bullets = [];
+        enemies = [];
+        particles = [];
+        gameOver = false;
+        player.x = 180;
+        return;
+      }
+      if (!gameOver) {
+        if (e.key === "ArrowLeft") player.x = Math.max(0, player.x - 10);
+        if (e.key === "ArrowRight") player.x = Math.min(360, player.x + 10);
+        if (e.key === " ") {
+          bullets.push({ x: player.x + 18, y: player.y });
+          playShootSound();
+        }
+      }
+    });
+
+    // spawn musuh
+    setInterval(() => {
+      enemies.push({ x: Math.random() * 360, y: 0, w: 30, h: 30 });
+    }, 1000);
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x + 20, player.y + 10);
+      ctx.fillStyle = "#44ff44";
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(-15, 10);
+      ctx.lineTo(-5, 5);
+      ctx.lineTo(5, 5);
+      ctx.lineTo(15, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowColor = "#44ff44";
+      ctx.shadowBlur = 15;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+
+    function updateBullets() {
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        bullets[i].y -= 8;
+        if (bullets[i].y < 0) bullets.splice(i, 1);
+      }
+    }
+
+    function drawBullets() {
+      ctx.fillStyle = "#ff4444";
+      bullets.forEach(b => ctx.fillRect(b.x, b.y, 4, 12));
+    }
+
+    function updateEnemies() {
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        enemies[i].y += 2.5;
+        if (enemies[i].y > 500) enemies.splice(i, 1);
+      }
+    }
+
+    function drawEnemies() {
+      ctx.fillStyle = "#00ff00";
+      enemies.forEach(e => {
+        ctx.fillRect(e.x, e.y, e.w, e.h);
+        // Enemy glow
+        ctx.shadowColor = "#00ff00";
+        ctx.shadowBlur = 10;
+        ctx.fillRect(e.x, e.y, e.w, e.h);
+        ctx.shadowBlur = 0;
+      });
+    }
+
+    // collision
+    function updateParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+        p.vy += 0.2; // gravity
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+        }
+      }
+    }
+
+    function drawParticles() {
+      particles.forEach(p => {
+        ctx.save();
+        ctx.globalAlpha = p.life / 30;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 4, 4);
+        ctx.restore();
+      });
+    }
+
+    function checkCollision() {
+      bullets.forEach((b, bi) => {
+        enemies.forEach((e, ei) => {
+          if (
+            b.x < e.x + e.w &&
+            b.x + 5 > e.x &&
+            b.y < e.y + e.h &&
+            b.y + 10 > e.y
+          ) {
+            enemies.splice(ei, 1);
+            bullets.splice(bi, 1);
+            score++;
+            // Explosion particles
+            for (let k = 0; k < 12; k++) {
+              particles.push({
+                x: e.x + e.w / 2,
+                y: e.y + e.h / 2,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 40,
+                color: `hsl(${20 + Math.random() * 40}, 100%, 60%)`
+              });
+            }
+            return;
+          }
+        });
+      });
+
+      // Player-enemy collision
+      if (lives > 0 && !gameOver) {
+        enemies.forEach((e, ei) => {
+          if (
+            player.x < e.x + e.w &&
+            player.x + player.w > e.x &&
+            player.y < e.y + e.h &&
+            player.y + player.h > e.y
+          ) {
+            lives--;
+            enemies.splice(ei, 1);
+            if (lives <= 0) gameOver = true;
+          }
+        });
+      }
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "white";
+      ctx.fillText("Score: " + score, 10, 20);
+      ctx.fillText("Lives: " + lives, 10, 40);
+    }
+
+    function drawHearts() {
+      ctx.fillStyle = "red";
+      for (let i = 0; i < lives; i++) {
+        ctx.beginPath();
+        ctx.arc(350 - i * 30, 15, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = lives; i < 3; i++) {
+        ctx.fillStyle = "gray";
+        ctx.beginPath();
+        ctx.arc(350 - i * 30, 15, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "white";
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      updateParticles();
+      drawParticles();
+
+      // Stars background
+      ctx.fillStyle = "white";
+      for (let s = 0; s < 50; s++) {
+        ctx.fillRect(Math.random() * 400, Math.random() * 500, 1, 1);
+      }
+
+      if (!gameOver) {
+        drawPlayer();
+        updateBullets();
+        updateEnemies();
+        drawBullets();
+        drawEnemies();
+        checkCollision();
+        drawScore();
+        drawHearts();
+      } else {
+        ctx.fillStyle = "white";
+        ctx.font = "30px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("Game Over", 200, 250);
+        ctx.font = "20px Arial";
+        ctx.fillText("Press R to restart", 200, 300);
+        ctx.textAlign = "left";
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+  </script>
+
+</body>
+
+</html>
